@@ -1159,8 +1159,19 @@ elif pagina == "Galeria de Evidências":
     st.title("📸 Galeria de Evidências")
     try:
         df = carregar_dados()
+
+        def urls_foto(valor):
+            # URLs http(s) separadas por vírgula; links do Supabase (hospedagem desativada) são descartados.
+            if pd.isna(valor):
+                return []
+            return [u.strip() for u in str(valor).split(',') if u.strip().startswith("http") and "supabase" not in u.lower()]
+
+        # Mantém apenas inspeções com ao menos uma foto válida (foto_geral ou foto_qN); o mesmo critério vale na renderização.
+        colunas_foto = [c for c in ["foto_geral"] + [f"foto_q{i}" for i in range(1, len(lista_perguntas) + 1)] if c in df.columns]
+        if not df.empty and colunas_foto:
+            df = df[df[colunas_foto].apply(lambda col: col.map(lambda v: bool(urls_foto(v)))).any(axis=1)]
         if df.empty:
-            st.info("Galeria vazia.")
+            st.info("Nenhuma inspeção com fotos anexadas até o momento.")
         else:
             df['data_execucao'] = pd.to_datetime(df['data_execucao'])
             df['ref_ano'] = df['mes_referencia'].apply(lambda x: x.split('/')[-1] if '/' in str(x) else "Sem Ano")
@@ -1178,15 +1189,17 @@ elif pagina == "Galeria de Evidências":
             if mes_sel != "Todos": df_f = df_f[df_f['ref_mes'] == mes_sel]
 
             df_f['id_menu'] = df_f['data_execucao'].dt.strftime('%d/%m/%Y %H:%M') + " | " + df_f['setor'] + " (" + df_f['cipeiro'] + ")"
+            if df_f.empty:
+                st.info("Nenhuma inspeção com fotos neste período.")
             inspecao_sel = st.selectbox("Selecione a Inspeção:", ["-- Selecione --"] + df_f['id_menu'].tolist())
             
             if inspecao_sel != "-- Selecione --":
                 linha = df_f[df_f['id_menu'] == inspecao_sel].iloc[0]
                 campos_foto = ["foto_geral"] + [f"foto_q{i}" for i in range(1, len(lista_perguntas) + 1)]
-                if not any("http" in str(linha.get(campo)) for campo in campos_foto):
+                if not any(urls_foto(linha.get(campo)) for campo in campos_foto):
                     st.info("Esta inspeção não tem fotos anexadas.")
                 def renderizar(links):
-                    lks = [l.strip() for l in str(links).split(',') if "http" in l]
+                    lks = urls_foto(links)
                     if lks:
                         cols = st.columns(4)
                         for idx, lk in enumerate(lks):
@@ -1194,13 +1207,13 @@ elif pagina == "Galeria de Evidências":
                                 st.image(lk, width="stretch")
                                 st.markdown(f'<a href="{lk}" target="_blank" style="text-decoration:none; font-size:11px; color:gray;">🔍 Original</a>', unsafe_allow_html=True)
 
-                if "http" in str(linha.get('foto_geral')):
+                if urls_foto(linha.get('foto_geral')):
                     st.markdown("#### 📸 Foto Geral")
                     renderizar(linha['foto_geral'])
                 
                 for i in range(1, len(lista_perguntas) + 1):
                     col_f = f"foto_q{i}"
-                    if "http" in str(linha.get(col_f)):
+                    if urls_foto(linha.get(col_f)):
                         st.markdown(f"**Item {i}:** {lista_perguntas[i-1]}")
                         if pd.notna(linha.get(f"obs{i}")) and str(linha[f"obs{i}"]).strip() != "":
                             st.caption(f"📝 *Obs:* {linha[f'obs{i}']}")
