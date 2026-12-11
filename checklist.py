@@ -1,6 +1,7 @@
 import streamlit as st
 import streamlit.components.v1 as components
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 import hashlib
 import hmac
 import io
@@ -197,8 +198,14 @@ def listar_usuarios():
     )
     return [_normalizar_usuario(linha) for linha in linhas]
 
+FUSO_LOCAL = ZoneInfo("America/Sao_Paulo")
+
+def agora_local():
+    # Relógio de referência para ano/mês/data do formulário; o servidor roda em UTC.
+    return datetime.now(FUSO_LOCAL).replace(tzinfo=None)
+
 def ano_atual():
-    return datetime.now().year
+    return agora_local().year
 
 @st.cache_data(ttl=60)
 def nomes_cipeiros_do_ano(ano, somente_ativos):
@@ -911,15 +918,15 @@ if pagina == "Nova Inspeção":
         with col1:
             c_mes, c_ano = st.columns(2)
             meses = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"]
-            with c_mes: mes_sel = st.selectbox("Mês de Referência", meses, index=datetime.now().month-1, key="m_v1")
-            with c_ano: ano_sel = st.selectbox("Ano", [str(datetime.now().year)], index=0, key="a_v1")
+            with c_mes: mes_sel = st.selectbox("Mês de Referência", meses, index=agora_local().month-1, key="m_v1")
+            with c_ano: ano_sel = st.selectbox("Ano", [str(ano_atual()), str(ano_atual() - 1)], index=0, key="a_v1")
             
             mes_referencia = f"{mes_sel}/{ano_sel}"
             setor = st.selectbox("Setor Inspecionado", lista_setores)
             responsavel_area = st.selectbox("Responsável da Área", lista_responsaveis)
 
         with col2:
-            data_visivel = st.date_input("Data da Realização", format="DD/MM/YYYY")
+            data_visivel = st.date_input("Data da Realização", value=agora_local().date(), format="DD/MM/YYYY")
             usuario_atual = st.session_state.get("usuario_logado")
             nome_cipeiro = st.session_state.get("nome_usuario")
             cipeiro = st.selectbox("Cipeiro Responsável", [nome_cipeiro] if nome_cipeiro in lista_completa_cipeiros else lista_completa_cipeiros)
@@ -969,7 +976,7 @@ if pagina == "Nova Inspeção":
                     dados = {
                         "mes_referencia": mes_referencia, "setor": setor, "responsavel_area": responsavel_area,
                         # Data informada no formulário + hora corrente: preserva a ordenação intradiária e a unicidade do rótulo da Galeria.
-                        "data_execucao": datetime.combine(data_visivel, datetime.now().time()), "cipeiro": cipeiro, "acompanhantes": acompanhantes,
+                        "data_execucao": datetime.combine(data_visivel, agora_local().time()), "cipeiro": cipeiro, "acompanhantes": acompanhantes,
                         "status": "Justificada" if justificada else "Realizada"
                     }
 
@@ -1098,7 +1105,7 @@ elif pagina == "Dashboard de Indicadores":
             # MATRIZ DE PARTICIPAÇÃO
             st.divider()
             
-            ano_atual_sistema = str(datetime.now().year)
+            ano_atual_sistema = str(ano_atual())
             ano_matriz = ano_atual_sistema if ano_sel == "Todos" else ano_sel
             
             st.subheader(f"Matriz de Engajamento Anual ({ano_matriz})")

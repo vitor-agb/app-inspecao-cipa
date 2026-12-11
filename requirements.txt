@@ -6,3 +6,4 @@ SQLAlchemy
 psycopg[binary]
 cloudinary
 Pillow
+tzdata
